@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Cắt Trái Cây - Offline Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #0f172a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            position: fixed;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+            width: 100vw;
+            height: 100vh;
+        }
+        @keyframes floatAnim {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(2deg); }
+        }
+        .float-icon {
+            animation: floatAnim 3s infinite ease-in-out;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.05); filter: brightness(1.3); }
+        }
+        .glow-effect {
+            animation: pulseGlow 2s infinite ease-in-out;
+        }
+        @keyframes gameOverAnim {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .game-over-pop {
+            animation: gameOverAnim 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .wheel-spin {
+            transition: transform 4s cubic-bezier(0.15, 0.9, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Nhạc nền tự động phát từ tệp unity.mp3 -->
+    <audio id="bg-music" src="http://googleusercontent.com/file_content/1" loop preload="auto"></audio>
+
+    <!-- Giao diện người dùng chính -->
+    <div id="ui-layer" class="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-10">
+        <!-- Bảng thông tin nhỏ gọn ở góc trên khi chơi -->
+        <div class="flex justify-between items-start w-full">
+            <div id="hud-panel" class="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/10 shadow-xl flex items-center gap-4 text-white hidden">
+                <div class="flex flex-col">
+                    <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold">Điểm</span>
+                    <span id="score-val" class="text-xl font-extrabold">0</span>
+                </div>
+                <div class="h-6 w-px bg-white/10"></div>
+                <div class="flex flex-col">
+                    <span class="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">Xu</span>
+                    <span id="coins-val" class="text-xl font-extrabold text-amber-300">100</span>
+                </div>
+                <div class="h-6 w-px bg-white/10"></div>
+                <div class="flex flex-col">
+                    <span class="text-[10px] uppercase tracking-wider text-rose-400 font-semibold">Mạng</span>
+                    <div id="lives-val" class="text-base tracking-wider">❤️❤️❤️</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Màn hình Sảnh / Menu Chính -->
+        <div id="menu-screen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center pointer-events-auto p-4 overflow-y-auto">
+            <div class="text-center max-w-md w-full mx-auto p-7 bg-slate-900/95 border border-white/15 rounded-3xl shadow-2xl flex flex-col gap-5">
+                <div class="flex flex-col items-center gap-2">
+                    <div class="text-5xl float-icon">🍉</div>
+                    <h1 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-400">CẮT TRÁI CÂY</h1>
+                    <p class="text-slate-400 text-xs">Trò chơi ngoại tuyến thư giãn, chém hoa quả & triệu hồi vũ khí.</p>
+                </div>
+
+                <!-- Khu vực hiển thị lưỡi dao hiện tại & Nút đổi -->
+                <div id="equipped-preview-box" class="bg-slate-800/90 border border-white/10 p-3.5 rounded-2xl flex items-center justify-between cursor-pointer hover:border-purple-500 transition-all shadow-md">
+                    <div class="text-left flex items-center gap-3">
+                        <div id="current-blade-icon" class="w-11 h-11 rounded-2xl border border-cyan-400/40 shadow-inner flex items-center justify-center bg-cyan-950/80 text-xl"></div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 uppercase tracking-wider block font-semibold">Lưỡi dao đang dùng</span>
+                            <span id="current-blade-name" class="text-sm font-bold text-cyan-300">Xanh Lam Cơ Bản</span>
+                        </div>
+                    </div>
+                    <span class="text-xs text-purple-300 font-semibold bg-purple-950/80 px-3 py-1.5 rounded-xl border border-purple-500/30">Kho đồ ➔</span>
+                </div>
+
+                <!-- Nút thao tác chính -->
+                <div class="flex flex-col gap-3">
+                    <button id="start-btn" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white font-extrabold rounded-2xl shadow-lg shadow-emerald-500/30 transition-all transform active:scale-95 text-base cursor-pointer flex items-center justify-center gap-2">
+                        <span>▶ Bắt Đầu Chơi Ngay</span>
+                    </button>
+                    <button id="open-gacha-menu-btn" class="w-full py-3.5 bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 hover:brightness-110 text-white font-extrabold rounded-2xl shadow-lg shadow-purple-500/30 transition-all transform active:scale-95 text-sm cursor-pointer glow-effect flex items-center justify-center gap-2">
+                        <span>🎡 Vòng Quay Gacha Lưỡi Dao</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Màn hình Chọn Lưỡi Dao (Kho Đồ) -->
+        <div id="blade-select-screen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md hidden flex flex-col items-center justify-center pointer-events-auto p-4 z-20">
+            <div class="text-center max-w-md w-full mx-auto p-6 bg-slate-900 border border-purple-500/40 rounded-3xl shadow-2xl flex flex-col gap-4">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">🎒</span>
+                        <h2 class="text-xl font-black text-white">Kho Vũ Khí Lưỡi Dao</h2>
+                    </div>
+                    <button id="close-blade-select" class="text-slate-400 hover:text-white text-lg font-bold px-3 py-1 bg-slate-800 rounded-xl cursor-pointer">✕</button>
+                </div>
+                <p class="text-xs text-slate-400 text-left">Chọn hiệu ứng đường chém yêu thích của bạn:</p>
+                <div id="blade-list-container" class="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                    <!-- Render qua JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Màn hình Vòng Quay Gacha Thần Kỳ -->
+        <div id="gacha-menu-screen" class="absolute inset-0 bg-slate-950/95 backdrop-blur-lg hidden flex flex-col items-center justify-center pointer-events-auto p-4 z-25">
+            <div class="text-center max-w-md w-full mx-auto p-6 bg-slate-900 border border-amber-500/50 rounded-3xl shadow-2xl flex flex-col items-center gap-4">
+                <div class="flex justify-between items-center w-full">
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">🌟</span>
+                        <h2 class="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-pink-500">Vòng Quay Gacha</h2>
+                    </div>
+                    <button id="close-gacha-menu" class="text-slate-400 hover:text-white text-lg font-bold px-3 py-1 bg-slate-800 rounded-xl cursor-pointer">✕</button>
+                </div>
+                <div class="flex items-center gap-2 bg-slate-800/80 px-4 py-1.5 rounded-full border border-white/10">
+                    <span class="text-xs text-slate-300">Xu tích lũy:</span>
+                    <span id="gacha-coins-val" class="text-amber-300 font-extrabold text-sm">100</span>
+                </div>
+
+                <!-- Vòng quay trực quan -->
+                <div class="relative w-44 h-44 my-2">
+                    <div id="wheel" class="w-full h-full rounded-full border-4 border-amber-400 shadow-xl bg-gradient-to-tr from-purple-900 via-indigo-900 to-pink-900 flex items-center justify-center relative overflow-hidden wheel-spin">
+                        <div class="absolute inset-0 flex items-center justify-center text-4xl">✨</div>
+                        <div class="absolute top-2 text-[10px] font-bold text-amber-300 uppercase tracking-widest">Gacha</div>
+                        <div class="absolute bottom-2 text-[10px] font-bold text-cyan-300 uppercase tracking-widest">Blade</div>
+                    </div>
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[10px] border-l-transparent border-r-[10px] border-r-transparent border-t-[16px] border-t-amber-400 filter drop-shadow"></div>
+                </div>
+
+                <button id="spin-btn" class="w-full py-3.5 bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 hover:brightness-110 text-white font-extrabold rounded-2xl shadow-lg shadow-amber-500/30 transition-all transform active:scale-95 text-sm cursor-pointer flex items-center justify-center gap-2">
+                    <span>🎡 Quay Nhận Lưỡi Dao (50 Xu)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Màn hình Game Over với Hoạt ảnh hoành tráng -->
+        <div id="gameover-screen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md hidden flex flex-col items-center justify-center pointer-events-auto p-4 z-30 text-center">
+            <div class="bg-slate-900 border border-rose-500/50 p-8 rounded-3xl max-w-sm w-full shadow-2xl flex flex-col items-center gap-4 game-over-pop">
+                <div class="w-20 h-20 rounded-full bg-rose-950/80 border-2 border-rose-500 flex items-center justify-center text-4xl shadow-lg shadow-rose-500/40">
+                    💥
+                </div>
+                <div>
+                    <h2 class="text-2xl font-black text-rose-400 mb-1">TRÒ CHƠI KẾT THÚC</h2>
+                    <p id="gameover-desc" class="text-sm text-slate-300">Tổng điểm: <strong class="text-white text-lg">0</strong></p>
+                </div>
+                <div class="flex flex-col w-full gap-2.5 mt-2">
+                    <button id="restart-btn" class="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white font-extrabold rounded-xl shadow-lg cursor-pointer flex items-center justify-center gap-2">
+                        <span>🔄 Chơi Lại Ngay</span>
+                    </button>
+                    <button id="home-btn" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl cursor-pointer flex items-center justify-center gap-2">
+                        <span>🏠 Về Sảnh Chính</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal thông báo trúng thưởng Gacha -->
+    <div id="gacha-modal" class="absolute inset-0 bg-slate-950/90 backdrop-blur-lg hidden flex flex-col items-center justify-center z-40 p-4 text-center">
+        <div class="bg-slate-900 border border-purple-500/50 p-8 rounded-3xl max-w-sm w-full shadow-2xl flex flex-col items-center gap-4 animate-bounce">
+            <span class="text-xs uppercase tracking-widest text-purple-400 font-bold">✨ TRIỆU HỒI THÀNH CÔNG ✨</span>
+            <div class="w-20 h-20 rounded-full flex items-center justify-center text-3xl shadow-xl border-2 border-white/20 bg-slate-800">
+                🎁
+            </div>
+            <div>
+                <h3 id="gacha-reward-name" class="text-2xl font-black text-white mb-1">Tên Lưỡi Dao</h3>
+                <p id="gacha-reward-desc" class="text-xs text-slate-300">Mô tả hiệu ứng đặc biệt</p>
+            </div>
+            <button id="close-gacha-modal" class="w-full py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl shadow-lg cursor-pointer mt-2">
+                Tuyệt Vời!
+            </button>
+        </div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const coinsEl = document.getElementById('coins-val');
+        const livesEl = document.getElementById('lives-val');
+        const hudPanel = document.getElementById('hud-panel');
+        const menuScreen = document.getElementById('menu-screen');
+        const bladeSelectScreen = document.getElementById('blade-select-screen');
+        const equippedPreviewBox = document.getElementById('equipped-preview-box');
+        const closeBladeSelectBtn = document.getElementById('close-blade-select');
+        const bladeListContainer = document.getElementById('blade-list-container');
+        
+        const gachaMenuScreen = document.getElementById('gacha-menu-screen');
+        const openGachaMenuBtn = document.getElementById('open-gacha-menu-btn');
+        const closeGachaMenuBtn = document.getElementById('close-gacha-menu');
+        const gachaCoinsVal = document.getElementById('gacha-coins-val');
+        const spinBtn = document.getElementById('spin-btn');
+        const wheel = document.getElementById('wheel');
+
+        const startBtn = document.getElementById('start-btn');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const gameoverDesc = document.getElementById('gameover-desc');
+        const restartBtn = document.getElementById('restart-btn');
+        const homeBtn = document.getElementById('home-btn');
+        const gachaModal = document.getElementById('gacha-modal');
+        const closeGachaModalBtn = document.getElementById('close-gacha-modal');
+        const gachaRewardName = document.getElementById('gacha-reward-name');
+        const gachaRewardDesc = document.getElementById('gacha-reward-desc');
+        const currentBladeName = document.getElementById('current-blade-name');
+        
+        const bgMusic = document.getElementById('bg-music');
+
+        function initBackgroundMusic() {
+            if (bgMusic.paused) {
+                bgMusic.play().catch(() => {});
+            }
+        }
+        window.addEventListener('click', initBackgroundMusic, { once: true });
+        window.addEventListener('touchstart', initBackgroundMusic, { once: true });
+
+        let audioCtx = null;
+        function playSlashSound() {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(450, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.12);
+
+                gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.12);
+            } catch (e) {}
+        }
+
+        let width, height;
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const allBlades = [
+            { id: 'blue', name: 'Xanh Lam Cơ Bản', icon: '🔹', color: '#38bdf8', glow: '#38bdf8', type: 'solid', unlocked: true, desc: 'Lưỡi dao tiêu chuẩn bền bỉ' },
+            { id: 'red', name: 'Hỏa Diêm Đỏ', icon: '🔥', color: '#ef4444', glow: '#f87171', type: 'solid', unlocked: false, desc: 'Đường chém rực lửa nhiệt huyết' },
+            { id: 'green', name: 'Lục Diệp Sắc Sảo', icon: '🍃', color: '#22c55e', glow: '#4ade80', type: 'solid', unlocked: false, desc: 'Sát thương tự nhiên sắc bén' },
+            { id: 'gold', name: 'Hoàng Kim Tối Thượng', icon: '👑', color: '#eab308', glow: '#fde047', type: 'solid', unlocked: false, desc: 'Lưỡi dao quyền lực của thần tài' },
+            { id: 'rainbow', name: 'Cầu Vồng Kỳ Áo', icon: '🌈', color: 'rainbow', glow: '#ec4899', type: 'rainbow', unlocked: false, desc: 'Hiệu ứng bảy sắc cầu vồng huyền ảo' },
+            { id: 'mixed', name: 'Hỗn Mang Đa Sắc', icon: '🔮', color: 'mixed', glow: '#8b5cf6', type: 'mixed', unlocked: false, desc: 'Sự pha trộn màu sắc vũ trụ độc lạ' }
+        ];
+
+        let coins = 100;
+        let equippedBladeId = 'blue';
+
+        let gameState = 'MENU';
+        let score = 0;
+        let lives = 3;
+        let fruits = [];
+        let particles = [];
+        let splashes = [];
+        let trail = [];
+
+        const fruitTypes = [
+            { name: 'Dưa hấu', color: '#ef4444', innerColor: '#fecaca', radius: 45, points: 1 },
+            { name: 'Táo', color: '#22c55e', innerColor: '#bbf7d0', radius: 35, points: 2 },
+            { name: 'Cam', color: '#f97316', innerColor: '#fed7aa', radius: 38, points: 2 },
+            { name: 'Chuối', color: '#eab308', innerColor: '#fef08a', radius: 32, points: 3 },
+            { name: 'Bom', color: '#1e293b', innerColor: '#ef4444', radius: 40, isBomb: true }
+        ];
+
+        function updateUI() {
+            coinsEl.innerText = coins;
+            gachaCoinsVal.innerText = coins;
+            const currentBlade = allBlades.find(b => b.id === equippedBladeId);
+            currentBladeName.innerText = currentBlade.name;
+            document.getElementById('current-blade-icon').innerText = currentBlade.icon;
+
+            bladeListContainer.innerHTML = '';
+            allBlades.forEach(blade => {
+                const isEquipped = blade.id === equippedBladeId;
+                const item = document.createElement('div');
+                item.className = `p-3 rounded-2xl border flex items-center justify-between text-left transition-all ${isEquipped ? 'bg-purple-950/60 border-purple-500 shadow-md' : 'bg-slate-800/80 border-white/10'}`;
+
+                let badgeText = '';
+                let badgeClass = '';
+                if (isEquipped) {
+                    badgeText = 'Đang dùng';
+                    badgeClass = 'text-emerald-400 bg-emerald-950/60 border-emerald-500/40';
+                } else if (blade.unlocked) {
+                    badgeText = 'Chọn';
+                    badgeClass = 'text-cyan-400 bg-cyan-950/60 border-cyan-500/40 hover:bg-cyan-900 cursor-pointer';
+                } else {
+                    badgeText = 'Đã khóa';
+                    badgeClass = 'text-slate-500 bg-slate-900 border-slate-700';
+                }
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl border border-white/20 flex items-center justify-center text-lg bg-slate-900">${blade.icon}</div>
+                        <div>
+                            <div class="text-xs font-bold text-white">${blade.name}</div>
+                            <div class="text-[10px] text-slate-400">${blade.desc}</div>
+                        </div>
+                    </div>
+                    <button class="px-3 py-1.5 rounded-xl text-xs font-bold border ${badgeClass}" ${!blade.unlocked || isEquipped ? 'disabled' : ''}>
+                        ${badgeText}
+                    </button>
+                `;
+
+                if (blade.unlocked && !isEquipped) {
+                    item.querySelector('button').addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        equippedBladeId = blade.id;
+                        updateUI();
+                    });
+                }
+                bladeListContainer.appendChild(item);
+            });
+        }
+
+        equippedPreviewBox.addEventListener('click', () => { bladeSelectScreen.classList.remove('hidden'); });
+        closeBladeSelectBtn.addEventListener('click', () => { bladeSelectScreen.classList.add('hidden'); });
+
+        openGachaMenuBtn.addEventListener('click', () => { gachaMenuScreen.classList.remove('hidden'); updateUI(); });
+        closeGachaMenuBtn.addEventListener('click', () => { gachaMenuScreen.classList.add('hidden'); });
+
+        let currentRotation = 0;
+        spinBtn.addEventListener('click', () => {
+            if (coins < 50) {
+                alert('Bạn cần ít nhất 50 xu để quay vòng quay!');
+                return;
+            }
+            coins -= 50;
+            updateUI();
+            spinBtn.disabled = true;
+
+            const randomDeg = 1800 + Math.floor(Math.random() * 1080);
+            currentRotation += randomDeg;
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                const lockedBlades = allBlades.filter(b => !b.unlocked);
+                let rewardBlade;
+                if (lockedBlades.length > 0) {
+                    rewardBlade = lockedBlades[Math.floor(Math.random() * lockedBlades.length)];
+                    rewardBlade.unlocked = true;
+                    equippedBladeId = rewardBlade.id;
+                } else {
+                    coins += 80;
+                    rewardBlade = allBlades[Math.floor(Math.random() * allBlades.length)];
+                    equippedBladeId = rewardBlade.id;
+                }
+                updateUI();
+                spinBtn.disabled = false;
+
+                gachaRewardName.innerText = rewardBlade.name;
+                gachaRewardDesc.innerText = rewardBlade.desc;
+                gachaModal.classList.remove('hidden');
+            }, 4000);
+        });
+
+        closeGachaModalBtn.addEventListener('click', () => { gachaModal.classList.add('hidden'); });
+
+        class Fruit {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                const type = fruitTypes[Math.floor(Math.random() * fruitTypes.length)];
+                this.name = type.name;
+                this.color = type.color;
+                this.innerColor = type.innerColor;
+                this.radius = type.radius;
+                this.points = type.points;
+                this.isBomb = type.isBomb || false;
+
+                const centerX = width / 2;
+                const spreadRange = Math.min(width * 0.6, 500);
+                this.x = centerX + (Math.random() - 0.5) * spreadRange;
+                this.y = height + this.radius;
+                
+                const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.4;
+                const speed = Math.random() * 2.5 + 10.5; 
+                this.vx = Math.cos(angle) * speed * 0.5;
+                this.vy = Math.sin(angle) * speed;
+                
+                this.gravity = 0.22; 
+                this.sliced = false;
+                this.rotation = 0;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.05;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += this.gravity;
+                this.rotation += this.rotationSpeed;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+
+                if (this.isBomb) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fill();
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, -this.radius);
+                    ctx.quadraticCurveTo(15, -this.radius - 15, 25, -this.radius - 25);
+                    ctx.strokeStyle = '#d97706';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(25, -this.radius - 25, 6, 0, Math.PI * 2);
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.shadowColor = this.color;
+                    ctx.shadowBlur = 15;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius * 0.6, 0, Math.PI * 2);
+                    ctx.fillStyle = this.innerColor;
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 5 + 1;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.02 + 0.015;
+                this.size = Math.random() * 6 + 3;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.1;
+                this.alpha -= this.decay;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Splash {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.radius = 10;
+                this.maxRadius = Math.random() * 25 + 20;
+                this.alpha = 0.7;
+            }
+            update() {
+                if (this.radius < this.maxRadius) {
+                    this.radius += 2;
+                }
+                this.alpha -= 0.015;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        let isDrawing = false;
+        function addPoint(x, y) {
+            trail.push({ x, y, time: Date.now() });
+            if (gameState === 'PLAYING') {
+                checkSlice(x, y);
+            }
+        }
+
+        window.addEventListener('mousedown', (e) => { isDrawing = true; trail = []; addPoint(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', (e) => { if (!isDrawing) return; addPoint(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', () => { isDrawing = false; });
+        window.addEventListener('touchstart', (e) => { isDrawing = true; trail = []; const t = e.touches[0]; addPoint(t.clientX, t.clientY); });
+        window.addEventListener('touchmove', (e) => { if (!isDrawing) return; const t = e.touches[0]; addPoint(t.clientX, t.clientY); });
+        window.addEventListener('touchend', () => { isDrawing = false; });
+
+        function checkSlice(x, y) {
+            if (trail.length < 2) return;
+            const p1 = trail[trail.length - 2];
+            const p2 = { x, y };
+
+            fruits.forEach(fruit => {
+                if (!fruit.sliced) {
+                    const dist = distToSegment({ x: fruit.x, y: fruit.y }, p1, p2);
+                    if (dist < fruit.radius) {
+                        fruit.sliced = true;
+                        playSlashSound();
+                        if (fruit.isBomb) {
+                            gameOver();
+                        } else {
+                            score += fruit.points;
+                            coins += fruit.points;
+                            scoreEl.innerText = score;
+                            coinsEl.innerText = coins;
+                            splashes.push(new Splash(fruit.x, fruit.y, fruit.color));
+                            for (let i = 0; i < 12; i++) {
+                                particles.push(new Particle(fruit.x, fruit.y, fruit.innerColor));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function distToSegment(p, p1, p2) {
+            const l2 = (p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y);
+            if (l2 === 0) return Math.hypot(p.x - p1.x, p.y - p1.y);
+            let t = ((p.x - p1.x) * (p2.x - p1.x) + (p.y - p1.y) * (p2.y - p1.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(p.x - (p1.x + t * (p2.x - p1.x)), p.y - (p1.y + t * (p2.y - p1.y)));
+        }
+
+        let spawnTimer = 0;
+        function spawnLoop() {
+            if (gameState !== 'PLAYING') return;
+            spawnTimer++;
+            if (spawnTimer > Math.max(50, 90 - Math.floor(score / 5) * 4)) {
+                const count = Math.random() < 0.2 ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                    fruits.push(new Fruit());
+                }
+                spawnTimer = 0;
+            }
+        }
+
+        function update() {
+            ctx.clearRect(0, 0, width, height);
+
+            const now = Date.now();
+            trail = trail.filter(p => now - p.time < 150);
+
+            splashes.forEach(s => { s.update(); s.draw(); });
+            splashes = splashes.filter(s => s.alpha > 0);
+
+            for (let i = fruits.length - 1; i >= 0; i--) {
+                const f = fruits[i];
+                f.update();
+                f.draw();
+
+                if (!f.sliced && f.y > height + f.radius && f.vy > 0) {
+                    if (!f.isBomb) {
+                        lives--;
+                        updateLivesUI();
+                        if (lives <= 0) {
+                            gameOver();
+                        }
+                    }
+                    fruits.splice(i, 1);
+                } else if (f.sliced) {
+                    fruits.splice(i, 1);
+                }
+            }
+
+            particles.forEach(p => { p.update(); p.draw(); });
+            particles = particles.filter(p => p.alpha > 0);
+
+            if (trail.length > 1) {
+                const blade = allBlades.find(b => b.id === equippedBladeId);
+                ctx.beginPath();
+                ctx.moveTo(trail[0].x, trail[0].y);
+                for (let i = 1; i < trail.length; i++) {
+                    ctx.lineTo(trail[i].x, trail[i].y);
+                }
+                ctx.lineWidth = 7;
+                ctx.lineCap = 'round';
+
+                if (blade.type === 'rainbow') {
+                    const gradient = ctx.createLinearGradient(trail[0].x, trail[0].y, trail[trail.length - 1].x, trail[trail.length - 1].y);
+                    gradient.addColorStop(0, '#ef4444');
+                    gradient.addColorStop(0.2, '#f97316');
+                    gradient.addColorStop(0.4, '#eab308');
+                    gradient.addColorStop(0.6, '#22c55e');
+                    gradient.addColorStop(0.8, '#38bdf8');
+                    gradient.addColorStop(1, '#a855f7');
+                    ctx.strokeStyle = gradient;
+                    ctx.shadowColor = '#ec4899';
+                } else if (blade.type === 'mixed') {
+                    const gradient = ctx.createLinearGradient(trail[0].x, trail[0].y, trail[trail.length - 1].x, trail[trail.length - 1].y);
+                    gradient.addColorStop(0, '#38bdf8');
+                    gradient.addColorStop(0.5, '#ec4899');
+                    gradient.addColorStop(1, '#eab308');
+                    ctx.strokeStyle = gradient;
+                    ctx.shadowColor = '#8b5cf6';
+                } else {
+                    ctx.strokeStyle = blade.color;
+                    ctx.shadowColor = blade.glow;
+                }
+
+                ctx.shadowBlur = 15;
+                    ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            spawnLoop();
+            if (gameState === 'PLAYING') {
+                requestAnimationFrame(update);
+            }
+        }
+
+        function updateLivesUI() {
+            livesEl.innerText = '❤️'.repeat(Math.max(0, lives));
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            fruits = [];
+            particles = [];
+            splashes = [];
+            scoreEl.innerText = score;
+            coinsEl.innerText = coins;
+            updateLivesUI();
+            menuScreen.classList.add('hidden');
+            gachaMenuScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            hudPanel.classList.remove('hidden');
+            gameState = 'PLAYING';
+
+            bgMusic.play().catch(() => {});
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            hudPanel.classList.add('hidden');
+            gameoverDesc.innerHTML = `Tổng điểm: <strong class="text-white text-lg">${score}</strong>`;
+            gameoverScreen.classList.remove('hidden');
+            updateUI();
+        }
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        homeBtn.addEventListener('click', () => {
+            gameoverScreen.classList.add('hidden');
+            menuScreen.classList.remove('hidden');
+            updateUI();
+        });
+
+        updateUI();
+    </script>
+</body>
+</html>
